@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#73a89a">
+<title>Chemin Maison</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMAAAADACAIAAADdvvtQAAACh0lEQVR42u3cwW3CQBCG0fCL3nKnFQqIaIMKOOWe7nLImSiKbbEz875zhLyzz8Ygh9P1cX+T/luMQAAJIAEkgCSABJAAEkASQAJIAAkgCSABJIAEkASQABJAAkgASQAJIAEkgCSABJAAEkCDu71fDAGgTXoYAmjrtYchgLa+czEE0F/pPLPCEEBbb5l/4QUQPZfd/xIgehgC6BgNDAG01QFDoeflrwDQXD0MZSydfXd9rKHM1FPoZQEaoeegCxtAg/TMvBSFHoYAWnFHhxgKPQwBtO4utjeU3nRW2L/ehtJYj4MBqM+GdTUUeqa9pQJU+0RvZij0OE6A6u1KG0OhxzGPBlT6zrSBoVTX49oJ0PTbiNILiaFbzjhALb/VLXozF3qsbhCgCU/Y1FpjCo11znOihVYaA7Xk5oDG/s9eiYXHEC2/LSC/fbH+EGJwPkA0BERPlZnEpBjqA8hvoJYzFKNhqAMgeoqOK8bBUG1A9JQeXYyAoaqA6Gnw0TX0uBQVA+TLnk6GMuREYagDIHr6DTn0MFQAED1dDYUehpYGRE9vQ6GnvaFDdyFFj1uLnMmpdbhabVNCD0MLAaJnmqHzvi/38fVJ4XHtMt5iH+PVO4AEkAASQAJIAkgACSABJAEkgASQAJIAEkACSH06z1z2EY/2zXyQ0hVIAAkgASSAJIAEkAASQBJAAkgACSAJIAEkgASQBJAAEkACSABJAAkgASSAJIAEkAASQBJAAkgACSAJIAEkgASQAJIAEkACSABJAAkgAaT+na6PuynIFUgACSABJAEkgASQAJIAEkACSABJAAkgASSAJIAEkAASQAJIAkgACSABJAEkgASQAJIAEkACSABJP30DBrynC3owK4AAAAAASUVORK5CYII=">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<style>
+  html, body { margin:0; padding:0; height:100%; font-family:-apple-system,'Segoe UI',Roboto,sans-serif; }
+  #map { position:fixed; inset:0; }
+  #bar {
+    position:fixed; left:0; right:0; bottom:0; padding:14px 14px calc(14px + env(safe-area-inset-bottom));
+    display:flex; flex-direction:column; gap:10px;
+    background:linear-gradient(transparent, rgba(255,255,255,0.95) 30%);
+  }
+  .big {
+    width:100%; min-height:76px; border:none; border-radius:18px;
+    background:#73a89a; color:#fff; font-size:28px; font-weight:700; letter-spacing:0.02em;
+    box-shadow:0 2px 10px rgba(0,0,0,0.25); cursor:pointer;
+  }
+  .big:active { filter:brightness(0.92); }
+  .big.secondary { background:#ffffff; color:#4a7f72; border:2px solid #73a89a; }
+  #status {
+    text-align:center; font-size:16px; font-weight:600; color:#251f21;
+    background:rgba(255,255,255,0.9); border-radius:10px; padding:6px 10px; display:none;
+  }
+  #tools { display:flex; gap:8px; justify-content:center; }
+  #tools button {
+    border:1px solid #d8d4d2; background:rgba(255,255,255,0.92); color:#585254;
+    font-size:13px; border-radius:8px; padding:8px 10px; cursor:pointer;
+  }
+  #setup {
+    position:fixed; inset:0; display:none; align-items:center; justify-content:center;
+    background:rgba(37,31,33,0.45); z-index:50; padding:20px;
+  }
+  #setup.open { display:flex; }
+  #setup-card {
+    background:#fff; border-radius:20px; padding:22px; width:100%; max-width:420px;
+    display:flex; flex-direction:column; gap:14px; box-shadow:0 8px 30px rgba(0,0,0,0.3);
+  }
+  #setup-card h2 { margin:0; font-size:22px; color:#251f21; }
+  #setup-card p { margin:0; font-size:15px; color:#585254; line-height:1.4; }
+  #setup-card input {
+    font-size:17px; padding:12px 14px; border:1px solid #d8d4d2; border-radius:10px; width:100%; box-sizing:border-box;
+  }
+  #setup-card .row { display:flex; gap:8px; }
+  #setup-card button {
+    border:none; border-radius:12px; padding:14px; font-size:17px; font-weight:700; cursor:pointer;
+    background:#73a89a; color:#fff;
+  }
+  #setup-card button.plain { background:#f4efec; color:#585254; font-weight:600; }
+  .maplibregl-ctrl-attrib { font-size:10px; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="bar">
+  <div id="status"></div>
+  <div id="dests"></div>
+  <div id="tools">
+    <button id="btn-sethome" type="button">Régler la maison</button>
+    <button id="btn-offline" type="button">Télécharger Malte (hors ligne)</button>
+  </div>
+</div>
+<div id="setup">
+  <div id="setup-card">
+    <h2>Régler la maison</h2>
+    <p id="setup-info">La maison est gardée sur ce téléphone seulement. Deux façons de la régler :</p>
+    <button id="setup-here" type="button">Je suis chez moi : utiliser ma position</button>
+    <p>ou écris l'adresse une fois :</p>
+    <div class="row">
+      <input id="setup-addr" type="text" placeholder="Adresse de la maison" autocomplete="off">
+      <button id="setup-search" type="button">Chercher</button>
+    </div>
+    <div id="setup-result"></div>
+    <button id="setup-close" type="button" class="plain">Fermer</button>
+  </div>
+</div>
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script>
+'use strict';
+/* Centre neutre : Gżira, Malte. La maison n'est JAMAIS dans ce fichier :
+   elle est réglée sur le téléphone et gardée dans la mémoire de l'appareil. */
+const MAP_CENTER = [14.4947, 35.9057];
+const MALTA_BBOX = { minLon:14.38, minLat:35.78, maxLon:14.60, maxLat:35.95 };
+const ROUTING = 'https://routing.openstreetmap.de/routed-foot/route/v1/foot';
+const DEMO = new URLSearchParams(location.search).has('demo');
+const DEMO_START = { lat:35.9115, lon:14.5019 }; /* Sliema Ferries, pour tester sans GPS */
+
+const statusEl = document.getElementById('status');
+function say(msg, sticky) {
+  statusEl.textContent = msg;
+  statusEl.style.display = msg ? 'block' : 'none';
+  if (!sticky && msg) setTimeout(() => { if (statusEl.textContent === msg) statusEl.style.display = 'none'; }, 8000);
+}
+
+function getHome() {
+  try { const h = JSON.parse(localStorage.getItem('home') || 'null'); if (h && h.lat && h.lon) return h; } catch (e) {}
+  return null;
+}
+function setHome(h) { localStorage.setItem('home', JSON.stringify(h)); renderDests(); }
+
+/* ===== Carte ===== */
+const map = new maplibregl.Map({
+  container: 'map',
+  style: 'https://tiles.openfreemap.org/styles/liberty',
+  center: MAP_CENTER,
+  zoom: 13,
+  attributionControl: { compact: true }
+});
+map.addControl(new maplibregl.NavigationControl({ visualizePitch: false }), 'top-right');
+const geolocate = new maplibregl.GeolocateControl({
+  positionOptions: { enableHighAccuracy: true },
+  trackUserLocation: true,
+  showUserLocation: true,
+  showUserHeading: true
+});
+map.addControl(geolocate, 'top-right');
+map.on('load', () => { if (!DEMO) geolocate.trigger(); });
+
+/* ===== Itinéraire ===== */
+let routeLayerAdded = false;
+function drawRoute(coords, summary) {
+  const data = { type:'Feature', geometry:{ type:'LineString', coordinates:coords }, properties:{} };
+  if (!routeLayerAdded) {
+    map.addSource('route', { type:'geojson', data });
+    map.addLayer({ id:'route', type:'line', source:'route',
+      paint:{ 'line-color':'#4a7f72', 'line-width':6, 'line-opacity':0.9 },
+      layout:{ 'line-cap':'round', 'line-join':'round' } });
+    routeLayerAdded = true;
+  } else {
+    map.getSource('route').setData(data);
+  }
+  const b = coords.reduce((acc, c) => [Math.min(acc[0],c[0]), Math.min(acc[1],c[1]), Math.max(acc[2],c[0]), Math.max(acc[3],c[1])], [180,90,-180,-90]);
+  map.fitBounds([[b[0],b[1]],[b[2],b[3]]], { padding:{ top:80, bottom:180, left:40, right:40 }, duration:600 });
+  say(summary);
+}
+
+function fmtSummary(dist, mins) {
+  const d = dist >= 1000 ? (dist/1000).toFixed(1).replace('.', ',') + ' km' : Math.round(dist) + ' m';
+  return d + ' · environ ' + Math.max(1, Math.round(mins)) + ' min à pied';
+}
+
+function getPosition() {
+  if (DEMO) return Promise.resolve({ coords: { latitude: DEMO_START.lat, longitude: DEMO_START.lon } });
+  return new Promise((resolve, reject) => {
+    if (!('geolocation' in navigator)) { reject(new Error('nogeo')); return; }
+    navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy:true, timeout:15000, maximumAge:5000 });
+  });
+}
+
+function showCached(dest, prefix) {
+  const cached = localStorage.getItem('route-' + dest.id);
+  if (cached) {
+    const r = JSON.parse(cached);
+    drawRoute(r.coords, prefix + fmtSummary(r.dist, r.mins));
+    return true;
+  }
+  return false;
+}
+
+async function goTo(dest) {
+  say('Position GPS en cours…', true);
+  let pos;
+  try {
+    pos = await getPosition();
+  } catch (e) {
+    if (!showCached(dest, 'Hors ligne, trajet mémorisé : ')) say('Position introuvable. Active le GPS et réessaie.', true);
+    return;
+  }
+  const from = [pos.coords.longitude, pos.coords.latitude];
+  say('Calcul du chemin…', true);
+  try {
+    const url = ROUTING + '/' + from[0] + ',' + from[1] + ';' + dest.lon + ',' + dest.lat + '?geometries=geojson&overview=full';
+    const res = await fetch(url);
+    const js = await res.json();
+    if (js.code !== 'Ok') throw new Error('route');
+    const r = js.routes[0];
+    const coords = r.geometry.coordinates;
+    const mins = r.duration / 60;
+    localStorage.setItem('route-' + dest.id, JSON.stringify({ coords, dist:r.distance, mins }));
+    drawRoute(coords, fmtSummary(r.distance, mins));
+  } catch (e) {
+    if (!showCached(dest, 'Hors ligne, trajet mémorisé : ')) say('Pas de connexion : impossible de calculer le chemin pour l\u2019instant.', true);
+  }
+}
+
+/* ===== Destinations : MAISON + celles envoyées par Wael (fichier dests.json, mises à jour à distance) ===== */
+async function remoteDests() {
+  try {
+    const res = await fetch('dests.json', { cache: 'no-store' });
+    if (!res.ok) return [];
+    const list = await res.json();
+    return Array.isArray(list) ? list : [];
+  } catch (e) { return []; }
+}
+
+async function renderDests() {
+  const destsEl = document.getElementById('dests');
+  destsEl.innerHTML = '';
+  const home = getHome();
+  const homeBtn = document.createElement('button');
+  homeBtn.type = 'button';
+  homeBtn.className = 'big';
+  homeBtn.textContent = 'MAISON';
+  homeBtn.addEventListener('click', () => {
+    const h = getHome();
+    if (!h) { openSetup(); return; }
+    goTo({ id:'maison', label:'MAISON', lat:h.lat, lon:h.lon });
+  });
+  destsEl.appendChild(homeBtn);
+
+  const extra = await remoteDests();
+  extra.forEach((d) => {
+    if (!d || !d.id || !d.lat || !d.lon || !d.label) return;
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'big secondary';
+    b.textContent = d.label;
+    b.addEventListener('click', () => goTo(d));
+    destsEl.appendChild(b);
+  });
+
+  if (!home) say('Première fois : appuie sur "Régler la maison" en bas.', true);
+}
+
+/* ===== Réglage de la maison (reste sur l'appareil) ===== */
+const setupEl = document.getElementById('setup');
+function openSetup() {
+  const h = getHome();
+  document.getElementById('setup-info').textContent = h
+    ? 'La maison est déjà réglée sur ce téléphone. Tu peux la changer ici.'
+    : 'La maison est gardée sur ce téléphone seulement. Deux façons de la régler :';
+  setupEl.classList.add('open');
+}
+document.getElementById('btn-sethome').addEventListener('click', openSetup);
+document.getElementById('setup-close').addEventListener('click', () => setupEl.classList.remove('open'));
+
+document.getElementById('setup-here').addEventListener('click', async () => {
+  say('Position GPS en cours…', true);
+  try {
+    const pos = await getPosition();
+    setHome({ lat: pos.coords.latitude, lon: pos.coords.longitude });
+    setupEl.classList.remove('open');
+    say('La maison est réglée. Appuie sur MAISON pour voir le chemin.', true);
+  } catch (e) {
+    say('Position introuvable. Active le GPS, ou écris l\u2019adresse.', true);
+  }
+});
+
+document.getElementById('setup-search').addEventListener('click', async () => {
+  const q = document.getElementById('setup-addr').value.trim();
+  if (!q) return;
+  const resEl = document.getElementById('setup-result');
+  resEl.textContent = 'Recherche…';
+  try {
+    const res = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=mt&q=' + encodeURIComponent(q));
+    const js = await res.json();
+    if (!js.length) { resEl.textContent = 'Adresse introuvable. Essaie avec plus de détails.'; return; }
+    const hit = js[0];
+    const h = { lat: parseFloat(hit.lat), lon: parseFloat(hit.lon) };
+    resEl.innerHTML = '';
+    const confirmBtn = document.createElement('button');
+    confirmBtn.type = 'button';
+    confirmBtn.textContent = 'Confirmer : ' + hit.display_name.split(',').slice(0, 3).join(',');
+    confirmBtn.addEventListener('click', () => {
+      setHome(h);
+      resEl.innerHTML = '';
+      setupEl.classList.remove('open');
+      say('La maison est réglée. Appuie sur MAISON pour voir le chemin.', true);
+    });
+    resEl.appendChild(confirmBtn);
+  } catch (e) {
+    resEl.textContent = 'Pas de connexion : réessaie avec internet.';
+  }
+});
+
+/* ===== Téléchargement hors ligne de Malte ===== */
+function lon2x(lon, z) { return Math.floor((lon + 180) / 360 * Math.pow(2, z)); }
+function lat2y(lat, z) { const r = lat * Math.PI / 180; return Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * Math.pow(2, z)); }
+
+document.getElementById('btn-offline').addEventListener('click', async (ev) => {
+  const btn = ev.currentTarget;
+  btn.disabled = true;
+  try {
+    const styleRes = await fetch('https://tiles.openfreemap.org/styles/liberty');
+    const style = await styleRes.json();
+    const cache = await caches.open('malta-tiles');
+    await cache.put('https://tiles.openfreemap.org/styles/liberty', styleRes);
+    let tpl = null;
+    for (const key of Object.keys(style.sources)) {
+      const src = style.sources[key];
+      if (src.type === 'vector' && src.url) {
+        const tj = await (await fetch(src.url)).json();
+        tpl = tj.tiles[0];
+        break;
+      }
+    }
+    if (!tpl) throw new Error('tuiles');
+    const urls = [];
+    for (let z = 10; z <= 15; z++) {
+      const x0 = lon2x(MALTA_BBOX.minLon, z), x1 = lon2x(MALTA_BBOX.maxLon, z);
+      const y0 = lat2y(MALTA_BBOX.maxLat, z), y1 = lat2y(MALTA_BBOX.minLat, z);
+      for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++)
+        urls.push(tpl.replace('{z}', z).replace('{x}', x).replace('{y}', y));
+    }
+    let done = 0;
+    for (const u of urls) {
+      try { const r = await fetch(u); if (r.ok) await cache.put(u, r); } catch (e) { /* une tuile manquante n'arrête rien */ }
+      done++;
+      if (done % 25 === 0 || done === urls.length) say('Téléchargement de Malte : ' + done + '/' + urls.length, true);
+    }
+    say('Malte est téléchargée : la carte marche maintenant sans internet.', true);
+  } catch (e) {
+    say('Téléchargement impossible pour l\u2019instant. Réessaie avec du Wi-Fi.', true);
+  }
+  btn.disabled = false;
+});
+
+renderDests();
+
+/* ===== Service worker ===== */
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>
