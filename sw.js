@@ -1,5 +1,5 @@
 'use strict';
-const SHELL = 'chemin-maison-shell-v1';
+const SHELL = 'chemin-maison-shell-v2';
 const TILES = 'malta-tiles';
 const SHELL_URLS = [
   './',
@@ -15,7 +15,7 @@ self.addEventListener('install', (e) => {
 });
 
 self.addEventListener('activate', (e) => {
-  e.waitUntil(self.clients.claim());
+  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith('chemin-maison-shell-') && k !== SHELL).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 
 self.addEventListener('fetch', (e) => {
@@ -42,7 +42,21 @@ self.addEventListener('fetch', (e) => {
   // Calcul d'itinéraire : réseau seulement (la page garde le dernier trajet en mémoire)
   if (url.origin === 'https://routing.openstreetmap.de') return;
 
-  // App shell et CDN : cache d'abord, sinon réseau puis cache
+  // Fichiers de l'app (même site, dont dests.json) : réseau d'abord, cache si hors ligne
+  if (url.origin === self.location.origin) {
+    e.respondWith(
+      fetch(e.request, { cache: 'no-cache' }).then((res) => {
+        if (res.ok) {
+          const copy = res.clone();
+          caches.open(SHELL).then((c) => c.put(e.request, copy));
+        }
+        return res;
+      }).catch(() => caches.match(e.request, { ignoreSearch: true }).then((h) => h || caches.match('index.html')))
+    );
+    return;
+  }
+
+  // CDN (MapLibre) : cache d'abord
   e.respondWith(
     caches.match(e.request, { ignoreSearch: true }).then((hit) => {
       if (hit) return hit;
