@@ -28,6 +28,10 @@
     background:rgba(255,255,255,0.9); border-radius:10px; padding:6px 10px; display:none;
   }
   #tools { display:flex; gap:8px; justify-content:center; }
+  .small { font-size:12px; color:#7a7477; line-height:1.4; margin:6px 0 0; }
+  #privacy { margin-top:8px; font-size:12px; color:#7a7477; }
+  #privacy summary { cursor:pointer; font-weight:600; }
+  #privacy p { margin:4px 0 0; line-height:1.4; }
   #tools button {
     border:1px solid #d8d4d2; background:rgba(255,255,255,0.92); color:#585254;
     font-size:13px; border-radius:8px; padding:8px 10px; cursor:pointer;
@@ -64,11 +68,16 @@
     <button id="btn-sethome" type="button">Régler la maison</button>
     <button id="btn-offline" type="button">Télécharger Malte (hors ligne)</button>
   </div>
+  <details id="privacy">
+    <summary>Confidentialité</summary>
+    <p>La maison reste enregistrée sur ce téléphone seulement. Pour tracer un chemin, ta position et la destination sont envoyées au service d'itinéraires d'OpenStreetMap (routing.openstreetmap.de). Une adresse tapée dans « Régler la maison » est envoyée une fois à OpenStreetMap (Nominatim). Aucun compte, aucune pub, rien d'autre n'est envoyé.</p>
+  </details>
 </div>
 <div id="setup">
   <div id="setup-card">
     <h2>Régler la maison</h2>
     <p id="setup-info">La maison est gardée sur ce téléphone seulement. Deux façons de la régler :</p>
+    <p class="small">Avec « Je suis chez moi », rien n'est envoyé. Si tu écris l'adresse, elle est envoyée une fois à OpenStreetMap (Nominatim) pour trouver ses coordonnées.</p>
     <button id="setup-here" type="button">Je suis chez moi : utiliser ma position</button>
     <p>ou écris l'adresse une fois :</p>
     <div class="row">
@@ -101,7 +110,11 @@ function getHome() {
   try { const h = JSON.parse(localStorage.getItem('home') || 'null'); if (h && h.lat && h.lon) return h; } catch (e) {}
   return null;
 }
-function setHome(h) { localStorage.setItem('home', JSON.stringify(h)); renderDests(); }
+function setHome(h) {
+  localStorage.setItem('home', JSON.stringify(h));
+  localStorage.removeItem('route-maison');
+  renderDests();
+}
 
 /* ===== Carte ===== */
 const map = new maplibregl.Map({
@@ -152,23 +165,45 @@ function getPosition() {
   });
 }
 
-function showCached(dest, prefix) {
-  const cached = localStorage.getItem('route-' + dest.id);
-  if (cached) {
-    const r = JSON.parse(cached);
-    drawRoute(r.coords, prefix + fmtSummary(r.dist, r.mins));
-    return true;
+function fmtAge(ts) {
+  const m = Math.max(0, Math.round((Date.now() - ts) / 60000));
+  if (m < 1) return "à l'instant";
+  if (m < 60) return 'il y a ' + m + ' min';
+  const hh = Math.round(m / 60);
+  if (hh < 24) return 'il y a ' + hh + ' h';
+  return 'il y a ' + Math.round(hh / 24) + ' j';
+}
+
+function distMeters(lon1, lat1, lon2, lat2) {
+  const R = 6371000, t = Math.PI / 180;
+  const a = Math.sin((lat2 - lat1) * t / 2) ** 2 + Math.cos(lat1 * t) * Math.cos(lat2 * t) * Math.sin((lon2 - lon1) * t / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(a));
+}
+
+function showCached(dest, pos) {
+  const raw = localStorage.getItem('route-' + dest.id);
+  if (!raw) return false;
+  let r;
+  try { r = JSON.parse(raw); } catch (e) { return false; }
+  let warn = 'Trajet mémorisé (' + (r.at ? fmtAge(r.at) : 'calculé plus tôt') + ') : ';
+  if (!pos) {
+    warn += 'ta position actuelle est inconnue, le départ est ta position d\u2019alors. ';
+  } else if (r.from) {
+    const d = distMeters(r.from[0], r.from[1], pos.coords.longitude, pos.coords.latitude);
+    if (d > 300) warn += 'le départ était à ' + (d >= 1000 ? (d / 1000).toFixed(1).replace('.', ',') + ' km' : Math.round(d) + ' m') + ' d\u2019ici, ce trajet n\u2019est peut-être plus valide. ';
   }
-  return false;
+  drawRoute(r.coords, warn + fmtSummary(r.dist, r.mins));
+  return true;
 }
 
 async function goTo(dest) {
   say('Position GPS en cours…', true);
-  let pos;
+  let pos = null;
   try {
     pos = await getPosition();
-  } catch (e) {
-    if (!showCached(dest, 'Hors ligne, trajet mémorisé : ')) say('Position introuvable. Active le GPS et réessaie.', true);
+  } catch (e) { /* position inconnue : on tente le trajet mémorisé */ }
+  if (!pos) {
+    if (!showCached(dest, null)) say('Position introuvable. Active le GPS et réessaie.', true);
     return;
   }
   const from = [pos.coords.longitude, pos.coords.latitude];
@@ -181,10 +216,10 @@ async function goTo(dest) {
     const r = js.routes[0];
     const coords = r.geometry.coordinates;
     const mins = r.duration / 60;
-    localStorage.setItem('route-' + dest.id, JSON.stringify({ coords, dist:r.distance, mins }));
+    localStorage.setItem('route-' + dest.id, JSON.stringify({ coords, dist:r.distance, mins, from, at:Date.now() }));
     drawRoute(coords, fmtSummary(r.distance, mins));
   } catch (e) {
-    if (!showCached(dest, 'Hors ligne, trajet mémorisé : ')) say('Pas de connexion : impossible de calculer le chemin pour l\u2019instant.', true);
+    if (!showCached(dest, pos)) say('Pas de connexion : impossible de calculer le chemin pour l\u2019instant.', true);
   }
 }
 
@@ -307,13 +342,17 @@ document.getElementById('btn-offline').addEventListener('click', async (ev) => {
       for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++)
         urls.push(tpl.replace('{z}', z).replace('{x}', x).replace('{y}', y));
     }
-    let done = 0;
+    let ok = 0, ko = 0;
     for (const u of urls) {
-      try { const r = await fetch(u); if (r.ok) await cache.put(u, r); } catch (e) { /* une tuile manquante n'arrête rien */ }
-      done++;
+      try {
+        const r = await fetch(u);
+        if (r.ok) { await cache.put(u, r); ok++; } else ko++;
+      } catch (e) { ko++; /* une tuile manquante n'arrête rien */ }
+      const done = ok + ko;
       if (done % 25 === 0 || done === urls.length) say('Téléchargement de Malte : ' + done + '/' + urls.length, true);
     }
-    say('Malte est téléchargée : la carte marche maintenant sans internet.', true);
+    if (ko === 0) say('Malte est téléchargée (' + ok + ' tuiles) : la carte marche maintenant sans internet.', true);
+    else say('Téléchargement incomplet : ' + ok + '/' + urls.length + ' tuiles. Réessaie avec du Wi-Fi pour finir.', true);
   } catch (e) {
     say('Téléchargement impossible pour l\u2019instant. Réessaie avec du Wi-Fi.', true);
   }
