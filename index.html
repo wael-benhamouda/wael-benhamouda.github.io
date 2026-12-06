@@ -147,10 +147,13 @@ function drawRoute(coords, summary) {
   } else {
     map.getSource('route').setData(data);
   }
+  map.setPaintProperty('route', 'line-dasharray', [1, 0]);
   const b = coords.reduce((acc, c) => [Math.min(acc[0],c[0]), Math.min(acc[1],c[1]), Math.max(acc[2],c[0]), Math.max(acc[3],c[1])], [180,90,-180,-90]);
   map.fitBounds([[b[0],b[1]],[b[2],b[3]]], { padding:{ top:80, bottom:180, left:40, right:40 }, duration:600 });
   say(summary);
 }
+
+function fmtDist(d) { return d >= 1000 ? (d / 1000).toFixed(1).replace('.', ',') + ' km' : Math.round(d) + ' m'; }
 
 function fmtSummary(dist, mins) {
   const d = dist >= 1000 ? (dist/1000).toFixed(1).replace('.', ',') + ' km' : Math.round(dist) + ' m';
@@ -165,35 +168,52 @@ function getPosition() {
   });
 }
 
-function fmtAge(ts) {
-  const m = Math.max(0, Math.round((Date.now() - ts) / 60000));
-  if (m < 1) return "à l'instant";
-  if (m < 60) return 'il y a ' + m + ' min';
-  const hh = Math.round(m / 60);
-  if (hh < 24) return 'il y a ' + hh + ' h';
-  return 'il y a ' + Math.round(hh / 24) + ' j';
-}
-
 function distMeters(lon1, lat1, lon2, lat2) {
   const R = 6371000, t = Math.PI / 180;
   const a = Math.sin((lat2 - lat1) * t / 2) ** 2 + Math.cos(lat1 * t) * Math.cos(lat2 * t) * Math.sin((lon2 - lon1) * t / 2) ** 2;
   return 2 * R * Math.asin(Math.sqrt(a));
 }
 
-function showCached(dest, pos) {
-  const raw = localStorage.getItem('route-' + dest.id);
-  if (!raw) return false;
-  let r;
-  try { r = JSON.parse(raw); } catch (e) { return false; }
-  let warn = 'Trajet mémorisé (' + (r.at ? fmtAge(r.at) : 'calculé plus tôt') + ') : ';
-  if (!pos) {
-    warn += 'ta position actuelle est inconnue, le départ est ta position d\u2019alors. ';
-  } else if (r.from) {
-    const d = distMeters(r.from[0], r.from[1], pos.coords.longitude, pos.coords.latitude);
-    if (d > 300) warn += 'le départ était à ' + (d >= 1000 ? (d / 1000).toFixed(1).replace('.', ',') + ' km' : Math.round(d) + ' m') + ' d\u2019ici, ce trajet n\u2019est peut-être plus valide. ';
+function bearingTo(lon1, lat1, lon2, lat2) {
+  const t = Math.PI / 180;
+  const y = Math.sin((lon2 - lon1) * t) * Math.cos(lat2 * t);
+  const x = Math.cos(lat1 * t) * Math.sin(lat2 * t) - Math.sin(lat1 * t) * Math.cos(lat2 * t) * Math.cos((lon2 - lon1) * t);
+  return (Math.atan2(y, x) / t + 360) % 360;
+}
+
+function compass(b) {
+  const dirs = ['nord', 'nord-est', 'est', 'sud-est', 'sud', 'sud-ouest', 'ouest', 'nord-ouest'];
+  return dirs[Math.round(b / 45) % 8];
+}
+
+function drawStraight(a, b) {
+  const data = { type:'Feature', geometry:{ type:'LineString', coordinates:[a, b] }, properties:{} };
+  if (!routeLayerAdded) {
+    map.addSource('route', { type:'geojson', data });
+    map.addLayer({ id:'route', type:'line', source:'route',
+      paint:{ 'line-color':'#4a7f72', 'line-width':6, 'line-opacity':0.9 },
+      layout:{ 'line-cap':'round', 'line-join':'round' } });
+    routeLayerAdded = true;
+  } else {
+    map.getSource('route').setData(data);
   }
-  drawRoute(r.coords, warn + fmtSummary(r.dist, r.mins));
-  return true;
+  map.setPaintProperty('route', 'line-dasharray', [2, 2]);
+  const b0 = [Math.min(a[0], b[0]), Math.min(a[1], b[1])], b1 = [Math.max(a[0], b[0]), Math.max(a[1], b[1])];
+  map.fitBounds([b0, b1], { padding:{ top:80, bottom:180, left:40, right:40 }, duration:600 });
+}
+
+/* Hors ligne : pas de vrai itinéraire possible, mais une direction honnête. */
+function offlineGuide(dest, pos) {
+  if (!pos) {
+    say('Position inconnue et pas de chemin calculable sans internet. Active le GPS ou reconnecte-toi.', true);
+    return;
+  }
+  const from = [pos.coords.longitude, pos.coords.latitude];
+  const d = distMeters(from[0], from[1], dest.lon, dest.lat);
+  const b = bearingTo(from[0], from[1], dest.lon, dest.lat);
+  drawStraight(from, [dest.lon, dest.lat]);
+  const nom = dest.id === 'maison' ? 'La maison' : dest.label;
+  say('Pas de chemin calculable sans internet. ' + nom + ' est à ' + fmtDist(d) + ' à vol d\u2019oiseau, direction ' + compass(b) + ' : suis la ligne pointillée.', true);
 }
 
 async function goTo(dest) {
@@ -202,10 +222,7 @@ async function goTo(dest) {
   try {
     pos = await getPosition();
   } catch (e) { /* position inconnue : on tente le trajet mémorisé */ }
-  if (!pos) {
-    if (!showCached(dest, null)) say('Position introuvable. Active le GPS et réessaie.', true);
-    return;
-  }
+  if (!pos) { offlineGuide(dest, null); return; }
   const from = [pos.coords.longitude, pos.coords.latitude];
   say('Calcul du chemin…', true);
   try {
@@ -216,10 +233,9 @@ async function goTo(dest) {
     const r = js.routes[0];
     const coords = r.geometry.coordinates;
     const mins = r.duration / 60;
-    localStorage.setItem('route-' + dest.id, JSON.stringify({ coords, dist:r.distance, mins, from, at:Date.now() }));
     drawRoute(coords, fmtSummary(r.distance, mins));
   } catch (e) {
-    if (!showCached(dest, pos)) say('Pas de connexion : impossible de calculer le chemin pour l\u2019instant.', true);
+    offlineGuide(dest, pos);
   }
 }
 
@@ -359,11 +375,14 @@ document.getElementById('btn-offline').addEventListener('click', async (ev) => {
   btn.disabled = false;
 });
 
+/* Nettoyage des anciens trajets mémorisés (plus utilisés) */
+for (const k of Object.keys(localStorage)) { if (k.startsWith('route-')) localStorage.removeItem(k); }
+
 renderDests();
 
 /* ===== Service worker ===== */
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('sw.js').catch(() => {});
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => r.update()).catch(() => {});
 }
 </script>
 </body>
