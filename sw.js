@@ -1,5 +1,5 @@
 'use strict';
-const SHELL = 'chemin-maison-shell-v2';
+const SHELL = 'chemin-maison-shell-v3';
 const TILES = 'malta-tiles';
 const SHELL_URLS = [
   './',
